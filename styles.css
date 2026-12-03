@@ -153,11 +153,12 @@ h2 { margin: 0; color: var(--white); font-size: 20px; line-height: 1.2; }
 .required-note { flex: none; color: rgba(255, 255, 255, .72); font-size: 10px; }
 .required-note span, label span { color: #e77b6e; }
 
-#registry-form, #machinery-form { padding: 24px; }
+#registry-form, #machinery-form, #maintenance-form { padding: 24px; }
 
 .registry-fields { display: grid; gap: 24px; }
 .shared-fields { grid-template-columns: 1fr; }
 .shared-fields .field { max-width: 540px; }
+.maintenance-fields { max-width: 680px; }
 
 .field-grid {
   display: grid;

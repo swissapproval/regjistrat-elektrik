@@ -474,3 +474,166 @@ machineryForm.addEventListener("submit", (event) => event.preventDefault());
 generateMachineryButton.addEventListener("click", generateMachineryWorkbook);
 
 addMachineryRow();
+
+const maintenanceForm = document.querySelector("#maintenance-form");
+const maintenanceYearInput = document.querySelector("#maintenance-year");
+const maintenanceMonthSelect = document.querySelector("#maintenance-month");
+const generateMaintenanceButton = document.querySelector("#generate-maintenance-button");
+const maintenanceStatusText = document.querySelector("#maintenance-status-text");
+
+const maintenanceTemplatePath = "./maintenance-template.xlsx";
+const maintenanceMonthColumnStart = 5;
+const maintenanceGreen = "FF00B050";
+const maintenanceBlue = "FF00B0F0";
+const maintenanceWhite = "FFFFFFFF";
+
+function readMaintenanceFormData() {
+  const machineryData = readMachineryFormData();
+  const machinery = machineryData.machinery.filter((item) =>
+    machineryFields.some((field) => item[field] !== ""),
+  );
+
+  return {
+    subjectName: machineryData.subjectName,
+    addresses: [...new Set(machinery.map((item) => item.location).filter(Boolean))],
+    machinery,
+    year: maintenanceYearInput.value.trim(),
+    monthIndex: Number(maintenanceMonthSelect.value),
+  };
+}
+
+function refreshMaintenanceFormState() {
+  const hasExcelLibrary = Boolean(window.ExcelJS?.Workbook);
+  const isValid = maintenanceForm.checkValidity();
+  generateMaintenanceButton.disabled = !hasExcelLibrary || !isValid;
+
+  if (!hasExcelLibrary) {
+    maintenanceStatusText.textContent = "Lidhja me bibliotekën Excel nuk u ngarkua. Kontrolloni lidhjen me internetin dhe rifreskoni faqen.";
+  } else if (isValid) {
+    maintenanceStatusText.textContent = "Të dhënat e subjektit dhe makinerive do të merren nga formulari i regjistrit të makinerive.";
+  } else {
+    maintenanceStatusText.textContent = "Plotësoni vitin dhe zgjidhni muajin e kontrollit.";
+  }
+}
+
+function copyMaintenanceRowStyle(worksheet, sourceRowNumber, targetRowNumber) {
+  const sourceRow = worksheet.getRow(sourceRowNumber);
+  const targetRow = worksheet.getRow(targetRowNumber);
+  targetRow.height = sourceRow.height;
+
+  for (let columnNumber = 1; columnNumber <= 16; columnNumber += 1) {
+    targetRow.getCell(columnNumber).style = { ...sourceRow.getCell(columnNumber).style };
+  }
+}
+
+function populateMaintenanceSheet(worksheet, data, blueMonthIndex = null) {
+  const firstDataRow = 4;
+  const dataRowCount = Math.max(1, data.machinery.length);
+  const lastDataRow = firstDataRow + dataRowCount - 1;
+  const lastPrintRow = Math.max(11, lastDataRow);
+
+  worksheet.getCell("A1").value = String(worksheet.getCell("A1").value || "").replace(/<Viti>/gi, data.year);
+  worksheet.getCell("R9").value = String(worksheet.getCell("R9").value || "").replace(/<Subjekti>/gi, data.subjectName);
+  worksheet.getCell("R10").value = String(worksheet.getCell("R10").value || "").replace(/<Adresa>/gi, data.addresses.join("; "));
+
+  for (let offset = 0; offset < dataRowCount; offset += 1) {
+    const rowNumber = firstDataRow + offset;
+    if (rowNumber > firstDataRow) copyMaintenanceRowStyle(worksheet, firstDataRow, rowNumber);
+
+    const machine = data.machinery[offset];
+    worksheet.getCell(rowNumber, 1).value = machine ? offset + 1 : null;
+    worksheet.getCell(rowNumber, 2).value = machine?.machineType || null;
+
+    if (machine && rowNumber > firstDataRow) {
+      worksheet.getCell(rowNumber, 3).value = worksheet.getCell(firstDataRow, 3).value;
+      worksheet.getCell(rowNumber, 4).value = worksheet.getCell(firstDataRow, 4).value;
+    } else if (!machine) {
+      worksheet.getCell(rowNumber, 3).value = null;
+      worksheet.getCell(rowNumber, 4).value = null;
+    }
+
+    for (let columnNumber = maintenanceMonthColumnStart; columnNumber <= maintenanceMonthColumnStart + 11; columnNumber += 1) {
+      worksheet.getCell(rowNumber, columnNumber).fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: maintenanceWhite },
+      };
+    }
+  }
+
+  const greenColumn = maintenanceMonthColumnStart + data.monthIndex;
+  const blueColumn = blueMonthIndex === null ? null : maintenanceMonthColumnStart + blueMonthIndex;
+  const lastMachineRow = firstDataRow + data.machinery.length - 1;
+  for (let rowNumber = firstDataRow; rowNumber <= lastMachineRow; rowNumber += 1) {
+    worksheet.getCell(rowNumber, greenColumn).fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: maintenanceGreen },
+    };
+    if (blueColumn !== null) {
+      worksheet.getCell(rowNumber, blueColumn).fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: maintenanceBlue },
+      };
+    }
+  }
+
+  worksheet.pageSetup.printArea = `A1:U${lastPrintRow}`;
+}
+
+async function generateMaintenanceWorkbook() {
+  if (!maintenanceForm.reportValidity()) return;
+  if (!window.ExcelJS?.Workbook) {
+    refreshMaintenanceFormState();
+    return;
+  }
+
+  const data = readMaintenanceFormData();
+  generateMaintenanceButton.disabled = true;
+  maintenanceStatusText.textContent = "Duke përgatitur planin e mirëmbajtjes dhe kontrolleve…";
+  let resultMessage = "";
+
+  try {
+    const response = await fetch(maintenanceTemplatePath);
+    if (!response.ok) throw new Error("Template unavailable");
+
+    const workbook = new window.ExcelJS.Workbook();
+    await workbook.xlsx.load(await response.arrayBuffer());
+
+    const maintenanceSheet = workbook.getWorksheet("Mirembajtja");
+    const controlsSheet = workbook.getWorksheet("Kontrolleve") || workbook.getWorksheet("Kontrolli");
+    if (!maintenanceSheet || !controlsSheet) throw new Error("Required sheets are missing");
+
+    const sixMonthsLater = (data.monthIndex + 6) % 12;
+    populateMaintenanceSheet(maintenanceSheet, data, sixMonthsLater);
+    populateMaintenanceSheet(controlsSheet, data);
+
+    const buffer = await workbook.xlsx.writeBuffer({ useStyles: true, useSharedStrings: true });
+    const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const downloadUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    const safeSubject = data.subjectName
+      ? data.subjectName.replace(/[\\/:*?\"<>|]+/g, "-").replace(/\s+/g, "-")
+      : "Pa-Emertim";
+    anchor.href = downloadUrl;
+    anchor.download = `Plani-Mirembajtjes-${safeSubject}-${data.year}.xlsx`;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30000);
+    resultMessage = "Plani i mirëmbajtjes dhe kontrolleve u krijua dhe u shkarkua.";
+  } catch {
+    resultMessage = "Plani nuk u krijua. Kontrolloni modelin Excel dhe provoni përsëri.";
+  } finally {
+    refreshMaintenanceFormState();
+    maintenanceStatusText.textContent = resultMessage;
+  }
+}
+
+maintenanceForm.addEventListener("input", refreshMaintenanceFormState);
+maintenanceForm.addEventListener("change", refreshMaintenanceFormState);
+maintenanceForm.addEventListener("submit", (event) => event.preventDefault());
+generateMaintenanceButton.addEventListener("click", generateMaintenanceWorkbook);
+
+refreshMaintenanceFormState();
