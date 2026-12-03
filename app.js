@@ -524,8 +524,18 @@ function copyMaintenanceRowStyle(worksheet, sourceRowNumber, targetRowNumber) {
   targetRow.height = sourceRow.height;
 
   for (let columnNumber = 1; columnNumber <= 16; columnNumber += 1) {
-    targetRow.getCell(columnNumber).style = { ...sourceRow.getCell(columnNumber).style };
+    targetRow.getCell(columnNumber).style = JSON.parse(JSON.stringify(sourceRow.getCell(columnNumber).style || {}));
   }
+}
+
+function setMaintenanceCellFill(worksheet, rowNumber, columnNumber, color) {
+  const cell = worksheet.getCell(rowNumber, columnNumber);
+  cell.style = JSON.parse(JSON.stringify(cell.style || {}));
+  cell.fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: color },
+  };
 }
 
 function populateMaintenanceSheet(worksheet, data, blueMonthIndex = null) {
@@ -555,11 +565,7 @@ function populateMaintenanceSheet(worksheet, data, blueMonthIndex = null) {
     }
 
     for (let columnNumber = maintenanceMonthColumnStart; columnNumber <= maintenanceMonthColumnStart + 11; columnNumber += 1) {
-      worksheet.getCell(rowNumber, columnNumber).fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: maintenanceWhite },
-      };
+      setMaintenanceCellFill(worksheet, rowNumber, columnNumber, maintenanceWhite);
     }
   }
 
@@ -567,17 +573,9 @@ function populateMaintenanceSheet(worksheet, data, blueMonthIndex = null) {
   const blueColumn = blueMonthIndex === null ? null : maintenanceMonthColumnStart + blueMonthIndex;
   const lastMachineRow = firstDataRow + data.machinery.length - 1;
   for (let rowNumber = firstDataRow; rowNumber <= lastMachineRow; rowNumber += 1) {
-    worksheet.getCell(rowNumber, greenColumn).fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: maintenanceGreen },
-    };
+    setMaintenanceCellFill(worksheet, rowNumber, greenColumn, maintenanceGreen);
     if (blueColumn !== null) {
-      worksheet.getCell(rowNumber, blueColumn).fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: maintenanceBlue },
-      };
+      setMaintenanceCellFill(worksheet, rowNumber, blueColumn, maintenanceBlue);
     }
   }
 
