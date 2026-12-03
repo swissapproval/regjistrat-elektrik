@@ -326,6 +326,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--red); box-shadow
 
 .site-footer {
   padding: 20px;
+  background: var(--light);
   text-align: center;
   border-top: 1px solid var(--border);
   color: var(--muted);
