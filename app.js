@@ -481,6 +481,8 @@ const maintenanceMonthSelect = document.querySelector("#maintenance-month");
 const generateMaintenanceButton = document.querySelector("#generate-maintenance-button");
 const maintenanceStatusText = document.querySelector("#maintenance-status-text");
 
+maintenanceYearInput.value = String(new Date().getFullYear());
+
 const maintenanceTemplatePath = "./maintenance-template.xlsx";
 const maintenanceMonthColumnStart = 5;
 const maintenanceGreen = "FF00B050";
